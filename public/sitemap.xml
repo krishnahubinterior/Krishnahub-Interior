@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://example.com/</loc></url>
+  <url><loc>https://example.com/about</loc></url>
+  <url><loc>https://example.com/services</loc></url>
+  <url><loc>https://example.com/services/modular-kitchen</loc></url>
+  <url><loc>https://example.com/services/bedroom-interiors</loc></url>
+  <url><loc>https://example.com/services/living-room-interiors</loc></url>
+  <url><loc>https://example.com/services/wardrobe-storage</loc></url>
+  <url><loc>https://example.com/services/false-ceiling</loc></url>
+  <url><loc>https://example.com/services/painting-color</loc></url>
+  <url><loc>https://example.com/services/furniture-furnishing</loc></url>
+  <url><loc>https://example.com/services/turnkey-interiors</loc></url>
+  <url><loc>https://example.com/services/office-interiors</loc></url>
+  <url><loc>https://example.com/services/restaurant-cafe-interiors</loc></url>
+  <url><loc>https://example.com/services/villa-interiors</loc></url>
+  <url><loc>https://example.com/services/3d-visualization</loc></url>
+  <url><loc>https://example.com/homes</loc></url>
+  <url><loc>https://example.com/homes/2bhk</loc></url>
+  <url><loc>https://example.com/homes/3bhk</loc></url>
+  <url><loc>https://example.com/homes/4bhk</loc></url>
+  <url><loc>https://example.com/homes/5bhk</loc></url>
+  <url><loc>https://example.com/homes/villa</loc></url>
+  <url><loc>https://example.com/portfolio</loc></url>
+  <url><loc>https://example.com/journal</loc></url>
+  <url><loc>https://example.com/journal/plan-a-modern-modular-kitchen</loc></url>
+  <url><loc>https://example.com/journal/choosing-interior-colors</loc></url>
+  <url><loc>https://example.com/journal/compact-apartment-ideas</loc></url>
+  <url><loc>https://example.com/quote</loc></url>
+  <url><loc>https://example.com/contact</loc></url>
+</urlset>
