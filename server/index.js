@@ -14,10 +14,10 @@ import { z } from 'zod';
 import { posts, projects, services } from '../src/data.js';
 
 const app = express();
-const uploadsDirectory = process.env.NETLIFY
+const isServerless = process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.LAMBDA_TASK_ROOT || process.env.NETLIFY;
+const uploadsDirectory = isServerless
   ? path.join(tmpdir(), 'krishnahub-uploads')
   : path.resolve('uploads');
-mkdirSync(uploadsDirectory, { recursive: true });
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173').split(',').map((x) => x.trim());
 
 app.disable('x-powered-by');
@@ -107,7 +107,14 @@ const quoteInput = z.object({
 });
 
 const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadsDirectory),
+  destination: (_req, _file, cb) => {
+    try {
+      mkdirSync(uploadsDirectory, { recursive: true });
+      cb(null, uploadsDirectory);
+    } catch (error) {
+      cb(error);
+    }
+  },
   filename: (_req, file, cb) => {
     const extension = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[file.mimetype];
     cb(null, `${crypto.randomUUID()}${extension}`);
