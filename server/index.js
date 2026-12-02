@@ -10,15 +10,13 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import crypto from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { posts, projects, services } from '../src/data.js';
 
 const app = express();
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadsDirectory = process.env.NETLIFY
   ? path.join(tmpdir(), 'krishnahub-uploads')
-  : path.join(__dirname, '..', 'uploads');
+  : path.resolve('uploads');
 mkdirSync(uploadsDirectory, { recursive: true });
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173').split(',').map((x) => x.trim());
 
