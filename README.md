@@ -24,7 +24,9 @@ A responsive interior design studio website built with React, Vite, and an Expre
 
 To run only the frontend while connecting to an API started separately, use `npm run dev:frontend` and start the API with `npm run server`.
 
-The Vite development server proxies `/api` and `/uploads` to the Express API on port 3001. Production hosting must route those paths to the API service and serve the Vite `dist` directory as an SPA.
+The Vite development server proxies `/api` and `/uploads` to the Express API on port 3001. The included `netlify.toml` configures Netlify to build the Vite site, route API requests through a Netlify Function, and serve client-side routes such as `/admin`.
+
+For Netlify, set `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD_HASH` in the site's environment variables, then redeploy. The MongoDB database must accept connections from Netlify. Netlify function storage is temporary, so use hosted image URLs in the content manager; uploaded files require a persistent object-storage integration.
 
 ## Features
 

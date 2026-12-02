@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import multer from 'multer';
 import nodemailer from 'nodemailer';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import crypto from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -14,9 +15,10 @@ import { z } from 'zod';
 import { posts, projects, services } from '../src/data.js';
 
 const app = express();
-const port = Number(process.env.PORT || 3001);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const uploadsDirectory = path.join(__dirname, '..', 'uploads');
+const uploadsDirectory = process.env.NETLIFY
+  ? path.join(tmpdir(), 'krishnahub-uploads')
+  : path.join(__dirname, '..', 'uploads');
 mkdirSync(uploadsDirectory, { recursive: true });
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173').split(',').map((x) => x.trim());
 
@@ -358,18 +360,29 @@ app.use((error, _req, res, _next) => {
   return res.status(500).json({ error: 'Something went wrong. Please try again later.' });
 });
 
-if (!process.env.MONGODB_URI || !process.env.JWT_SECRET || !process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD_HASH) {
-  console.error('Missing required environment: MONGODB_URI, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD_HASH.');
-  process.exit(1);
-}
-if (process.env.JWT_SECRET.length < 32) {
-  console.error('JWT_SECRET must be at least 32 characters long.');
-  process.exit(1);
+let databaseConnection;
+
+export async function connectDatabase() {
+  if (!process.env.MONGODB_URI || !process.env.JWT_SECRET || !process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD_HASH) {
+    throw new Error('Missing required environment: MONGODB_URI, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD_HASH.');
+  }
+  if (process.env.JWT_SECRET.length < 32) {
+    throw new Error('JWT_SECRET must be at least 32 characters long.');
+  }
+  if (mongoose.connection.readyState === 1) {
+    if (databaseConnection) await databaseConnection;
+    return;
+  }
+  if (!databaseConnection) {
+    databaseConnection = mongoose.connect(process.env.MONGODB_URI)
+      .then(seedContent);
+  }
+  const connection = databaseConnection;
+  try {
+    await connection;
+  } finally {
+    if (databaseConnection === connection) databaseConnection = undefined;
+  }
 }
 
-mongoose.connect(process.env.MONGODB_URI)
-  .then(async () => {
-    await seedContent();
-    app.listen(port, '0.0.0.0', () => console.log(`Krishnahub API listening on port ${port}`));
-  })
-  .catch((error) => { console.error('MongoDB connection failed:', error.message); process.exit(1); });
+export { app };
