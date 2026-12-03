@@ -250,10 +250,15 @@ export function AdminPage() {
   const emptyDraft = { title: '', slug: '', description: '', imageUrl: '', videoUrl: '', category: '', location: '', propertyType: '', designStyle: '', scope: '', isDemo: false, published: false };
   const [draft, setDraft] = useState(emptyDraft);
 
+  async function readJsonResponse(response) {
+    if (response.status === 204) return null;
+    return response.json().catch(() => null);
+  }
+
   async function api(path, options = {}) {
     const response = await fetch(`/api${path}`, { ...options, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers || {}) } });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Request failed');
+    const result = await readJsonResponse(response);
+    if (!response.ok) throw new Error(result?.error || `Request failed (${response.status}).`);
     return result;
   }
 
@@ -262,8 +267,9 @@ export function AdminPage() {
     setError('');
     try {
       const response = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credentials) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Login failed');
+      const result = await readJsonResponse(response);
+      if (!response.ok) throw new Error(result?.error || `Login failed (${response.status}).`);
+      if (!result?.token) throw new Error('Authentication service returned an unexpected response.');
       sessionStorage.setItem('kh_admin_token', result.token);
       setToken(result.token);
     } catch (e) { setError(e.message); }
@@ -329,8 +335,8 @@ export function AdminPage() {
     setContentMessage('Uploading image…');
     try {
       const response = await fetch('/api/admin/upload', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: formData });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Image upload failed.');
+      const result = await readJsonResponse(response);
+      if (!response.ok) throw new Error(result?.error || 'Image upload failed.');
       setDraft((current) => ({ ...current, imageUrl: result.url }));
       setContentMessage('Image uploaded. Save the content item to keep the image link.');
     } catch (e) { setContentMessage(e.message); }

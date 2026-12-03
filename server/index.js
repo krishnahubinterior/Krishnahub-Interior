@@ -14,11 +14,24 @@ import { z } from 'zod';
 import { posts, projects, services } from '../src/data.js';
 
 const app = express();
-const isServerless = process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.LAMBDA_TASK_ROOT || process.env.NETLIFY;
+const isServerless = Boolean(
+  process.env.AWS_LAMBDA_FUNCTION_NAME
+  || process.env.LAMBDA_TASK_ROOT
+  || process.env.NETLIFY
+  || process.env.VERCEL
+);
 const uploadsDirectory = isServerless
   ? path.join(tmpdir(), 'krishnahub-uploads')
   : path.resolve('uploads');
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173').split(',').map((x) => x.trim());
+const vercelOrigins = [
+  process.env.VERCEL_URL,
+  process.env.VERCEL_BRANCH_URL,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL,
+].filter(Boolean).map((host) => `https://${host}`);
+const allowedOrigins = Array.from(new Set([
+  ...(process.env.ALLOWED_ORIGINS || 'http://localhost:5173').split(',').map((x) => x.trim()).filter(Boolean),
+  ...vercelOrigins,
+]));
 
 app.disable('x-powered-by');
 app.use(cors({ origin: allowedOrigins }));
@@ -62,9 +75,15 @@ const settingsSchema = new mongoose.Schema({
   key: { type: String, required: true, unique: true },
   value: { type: mongoose.Schema.Types.Mixed, required: true },
 }, { timestamps: true });
+const uploadSchema = new mongoose.Schema({
+  filename: { type: String, required: true, unique: true },
+  contentType: { type: String, required: true },
+  data: { type: Buffer, required: true },
+}, { timestamps: true });
 const Quote = mongoose.model('Quote', quoteSchema);
 const Content = mongoose.model('Content', contentSchema);
 const Settings = mongoose.model('Settings', settingsSchema);
+const Upload = mongoose.model('Upload', uploadSchema);
 const emptyBusinessSettings = {
   phone: '', email: '', whatsapp: '', address: '', city: '', googleMapsEmbedUrl: '',
   instagramUrl: '', facebookUrl: '', announcementText: '',
@@ -106,28 +125,55 @@ const quoteInput = z.object({
   description: z.string().trim().min(10).max(5000),
 });
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    try {
-      mkdirSync(uploadsDirectory, { recursive: true });
-      cb(null, uploadsDirectory);
-    } catch (error) {
-      cb(error);
-    }
-  },
-  filename: (_req, file, cb) => {
-    const extension = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[file.mimetype];
-    cb(null, `${crypto.randomUUID()}${extension}`);
-  },
-});
+const mimeExtensions = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+const storage = isServerless
+  ? multer.memoryStorage()
+  : multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      try {
+        mkdirSync(uploadsDirectory, { recursive: true });
+        cb(null, uploadsDirectory);
+      } catch (error) {
+        cb(error);
+      }
+    },
+    filename: (_req, file, cb) => {
+      cb(null, `${crypto.randomUUID()}${mimeExtensions[file.mimetype]}`);
+    },
+  });
 const imageUpload = multer({
   storage,
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => {
-    const supported = new Set(['image/jpeg', 'image/png', 'image/webp']);
-    if (!supported.has(file.mimetype)) return cb(new Error('Reference images must be JPG, PNG, or WebP.'));
+    if (!mimeExtensions[file.mimetype]) return cb(new Error('Reference images must be JPG, PNG, or WebP.'));
     cb(null, true);
   },
+});
+
+async function persistUploadedFile(file) {
+  if (!file) return undefined;
+  if (file.buffer) {
+    const filename = `${crypto.randomUUID()}${mimeExtensions[file.mimetype]}`;
+    await Upload.create({ filename, contentType: file.mimetype, data: file.buffer });
+    return `/uploads/${filename}`;
+  }
+  return `/uploads/${file.filename}`;
+}
+
+app.get('/uploads/:filename', async (req, res, next) => {
+  if (!/^[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(req.params.filename)) {
+    return res.status(404).json({ error: 'File not found.' });
+  }
+  try {
+    const file = await Upload.findOne({ filename: req.params.filename });
+    if (!file) return res.status(404).json({ error: 'File not found.' });
+    res.setHeader('Content-Type', file.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.send(file.data);
+  } catch (error) {
+    return next(error);
+  }
 });
 
 function requireAdmin(req, res, next) {
@@ -185,11 +231,12 @@ app.post('/api/quotes', imageUpload.single('referenceImage'), async (req, res, n
     const input = parseOrRespond(quoteInput, req.body, res);
     if (!input) return;
     if (input.preferredDate && Number.isNaN(Date.parse(input.preferredDate))) return res.status(400).json({ error: 'Preferred date is invalid.' });
+    const referenceImageUrl = await persistUploadedFile(req.file);
     const quote = await Quote.create({
       ...input,
       size: input.size === '' || input.size === undefined ? undefined : input.size,
       preferredDate: input.preferredDate || undefined,
-      referenceImageUrl: req.file ? `/uploads/${req.file.filename}` : undefined,
+      referenceImageUrl,
     });
 
     let notificationWarning;
@@ -200,6 +247,9 @@ app.post('/api/quotes', imageUpload.single('referenceImage'), async (req, res, n
           port: Number(process.env.SMTP_PORT || 587),
           secure: process.env.SMTP_SECURE === 'true',
           auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
+          connectionTimeout: 5000,
+          greetingTimeout: 5000,
+          socketTimeout: 8000,
         });
         await transporter.sendMail({
           from: process.env.MAIL_FROM || process.env.SMTP_USER,
@@ -231,9 +281,14 @@ app.patch('/api/admin/quotes/:id', requireAdmin, async (req, res, next) => {
     return res.json(updated);
   } catch (error) { return next(error); }
 });
-app.post('/api/admin/upload', requireAdmin, imageUpload.single('image'), (req, res) => {
+app.post('/api/admin/upload', requireAdmin, imageUpload.single('image'), async (req, res, next) => {
   if (!req.file) return res.status(400).json({ error: 'Select an image to upload.' });
-  return res.status(201).json({ url: `/uploads/${req.file.filename}` });
+  try {
+    const url = await persistUploadedFile(req.file);
+    return res.status(201).json({ url });
+  } catch (error) {
+    return next(error);
+  }
 });
 app.get('/api/admin/settings/business', requireAdmin, async (_req, res, next) => {
   try {
@@ -379,7 +434,9 @@ export async function connectDatabase() {
     return;
   }
   if (!databaseConnection) {
-    databaseConnection = mongoose.connect(process.env.MONGODB_URI)
+    databaseConnection = mongoose.connect(process.env.MONGODB_URI, {
+      serverSelectionTimeoutMS: 8000,
+    })
       .then(seedContent);
   }
   const connection = databaseConnection;

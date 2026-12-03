@@ -1,14 +1,18 @@
-import serverless from 'serverless-http';
 import { app, connectDatabase } from '../server/index.js';
 
-const handler = serverless(app);
-
-export default async function (req, res) {
+export default async function handler(req, res) {
   try {
     await connectDatabase();
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ error: err.message }));
     return;
   }
-  return handler(req, res);
+
+  return new Promise((resolve) => {
+    res.once('finish', resolve);
+    res.once('close', resolve);
+    app(req, res);
+  });
 }
